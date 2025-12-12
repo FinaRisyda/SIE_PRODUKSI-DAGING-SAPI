@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Analisis What If</title>
+    <link rel="stylesheet" href="whatif.css">
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1 class="title">Analisis What-If Supply & Demand</h1>
+
+    <button onclick="history.back()" class="backBtn">⬅ Kembali</button>
+
+    <!-- FORM -->
+    <div class="form-box">
+        <h2>Input Skenario</h2>
+
+        <label>Pilih Provinsi</label>
+        <select id="provinsiSelect" class="input"></select>
+
+        <label>Produksi (kg)</label>
+        <input type="number" id="prodInput" class="input">
+
+        <label>Jumlah Penduduk</label>
+        <input type="number" id="pendudukInput" class="input">
+
+        <label>Konsumsi per Kapita (kg)</label>
+        <input type="number" step="0.01" id="kapitaInput" class="input">
+
+        <button id="calcBtn" class="calcBtn">Hitung Simulasi</button>
+    </div>
+
+    <!-- OUTPUT -->
+    <div class="result-box">
+        <h2>Hasil Simulasi</h2>
+
+        <div class="result-item">
+            <span>Supply</span>
+            <p id="supplyOut"></p>
+        </div>
+
+        <div class="result-item">
+            <span>Demand</span>
+            <p id="demandOut"></p>
+        </div>
+
+   <div class="result-item">
+
+    <!-- Header -->
+    <span>Fulfillment</span><br>
+
+    <!-- Angka + interpretasi sejajar -->
+    <span id="fullOut" style="display:inline-block; margin-right:6px;"></span>
+    <span id="interpretOut" class="interpret" style="display:inline-block;"></span>
+
+</div>
+
+
+    </div>
+
+</div>
+
+<script>
+
+// ===============================
+// 1. Load daftar provinsi
+// ===============================
+fetch("/ta_sie/get_data_all_provinsi.php")
+    .then(res => res.json())
+    .then(list => {
+
+        const provSelect = document.getElementById("provinsiSelect");
+        
+        list.forEach(p => {
+            let opt = document.createElement("option");
+            opt.value = p;
+            opt.textContent = p;
+            provSelect.appendChild(opt);
+        });
+
+        loadDetail(provSelect.value);
+        provSelect.addEventListener("change", () => loadDetail(provSelect.value));
+    })
+    .catch(err => console.error("Gagal load daftar provinsi:", err));
+
+
+// ===============================
+// 2. Load detail provinsi
+// ===============================
+function loadDetail(p) {
+
+    fetch("/ta_sie/get_data_provinsi.php?provinsi=" + p)
+        .then(res => res.json())
+        .then(data => {
+
+            if (data.length === 0) return;
+
+            let d = data[data.length - 1];
+
+            document.getElementById("prodInput").value = d.produksi_kg;
+            document.getElementById("pendudukInput").value = d.jumlah_penduduk;
+            document.getElementById("kapitaInput").value = d.konsumsi_kapita;
+
+        })
+        .catch(err => console.error("Gagal load detail provinsi:", err));
+}
+
+
+// ===============================
+// 3. Perhitungan simulasi
+// ===============================
+document.getElementById("calcBtn").onclick = function(){
+
+    let prod = parseFloat(prodInput.value);
+    let pend = parseInt(pendudukInput.value);
+    let kapita = parseFloat(kapitaInput.value);
+
+    let supply = prod * 1000;
+    let demand = pend * kapita;
+    let fulfill = supply / demand;
+
+   document.getElementById("supplyOut").textContent = supply.toLocaleString() + " kg";
+document.getElementById("demandOut").textContent = demand.toLocaleString() + " kg";
+document.getElementById("fullOut").textContent = fulfill.toFixed(3);
+
+// interpretasi hasil + warna
+let interpretasi = "";
+let warna = "";
+
+if (fulfill < 1) {
+    interpretasi = "Provinsi mengalami kekurangan supply (defisit).";
+    warna = "red";     // defisit = merah
+}
+else if (fulfill === 1) {
+    interpretasi = "Supply dan kebutuhan dalam kondisi seimbang.";
+    warna = "gold";    // seimbang = kuning
+}
+else {
+    interpretasi = "Provinsi memiliki surplus pangan.";
+    warna = "blue";    // surplus = biru / bisa diganti hijau
+}
+
+let interpretOut = document.getElementById("interpretOut");
+interpretOut.textContent = interpretasi;
+interpretOut.style.color = warna;
+
+};
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Dashboard Provinsi Interaktif</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+    body { background:#f3f3f3; font-family: 'Segoe UI', sans-serif; }
+    .card { border-radius:12px; box-shadow:0 3px 10px rgba(0,0,0,0.1); }
+    .kpi-box { font-size:22px; font-weight:bold; }
+    .label-small { font-size:13px; color:#555; }
+    .btn-back { font-weight:bold; font-size:14px; }
+    .analysis-box { background:#fff; border-radius:12px; padding:20px; box-shadow:0 2px 8px rgba(0,0,0,0.05); }
+    .chart-container { position: relative; height:400px; margin-top:20px; }
+    .btn-return { margin-top:10px; }
+</style>
+</head>
+<body class="p-4">
+
+<button onclick="window.location.href='../index.html'" class="btn btn-secondary mb-3 btn-back">
+    ← Kembali ke Peta
+</button>
+
+<h2 id="judulProvinsi">Dashboard Provinsi</h2>
+<p id="subJudul" class="text-muted mb-3"></p>
+
+<!-- KPI -->
+<div class="row g-3">
+    <div class="col-md-3">
+        <div class="card p-3">
+            <div class="label-small">Rata-rata Supply</div>
+            <div class="kpi-box" id="avgSupply">-</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card p-3">
+            <div class="label-small">Rata-rata Demand</div>
+            <div class="kpi-box" id="avgDemand">-</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card p-3">
+            <div class="label-small">Fulfillment Terbaru</div>
+            <div class="kpi-box" id="fulfillmentNow">-</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card p-3">
+            <div class="label-small">Penduduk Terbaru</div>
+            <div class="kpi-box" id="popNow">-</div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart Utama -->
+<div class="row mt-4">
+    <div class="col-md-6">
+        <div class="card p-3">
+            <h6>Grafik Supply vs Demand</h6>
+            <div class="chart-container">
+                <canvas id="chartSupplyDemand"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card p-3">
+            <h6>Grafik Produksi vs Konsumsi</h6>
+            <div class="chart-container">
+                <canvas id="chartProdCons"></canvas>
+            </div>
+            <button class="btn btn-primary btn-return" id="returnBtn" style="display:none;" onclick="returnMainChart()">← Kembali ke Chart Utama</button>
+        </div>
+    </div>
+</div>
+
+<!-- Narasi -->
+<div class="analysis-box mt-4">
+    <h5>Analisis Otomatis</h5>
+    <p id="analisisText" style="font-size:15px;"></p>
+</div>
+
+<!-- Tabel -->
+<div class="card mt-4 p-3">
+    <h6>Data Detail per Tahun</h6>
+    <div class="table-responsive">
+        <table class="table table-bordered mt-2">
+            <thead class="table-light">
+                <tr>
+                    <th>Tahun</th>
+                    <th>Penduduk</th>
+                    <th>Produksi (kg)</th>
+                    <th>Konsumsi Kapita</th>
+                    <th>Supply (kg)</th>
+                    <th>Demand (kg)</th>
+                    <th>Fulfillment</th>
+                </tr>
+            </thead>
+            <tbody id="tabelData"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+const params = new URLSearchParams(window.location.search);
+const prov = params.get("nama");
+
+document.getElementById("judulProvinsi").innerText = "Dashboard Provinsi " + prov;
+document.getElementById("subJudul").innerText = "Analisis Supply, Demand, Produksi, Konsumsi, dan Kebutuhan Pangan";
+
+let chartSD, chartPC, mainPCData, mainPCLabels;
+
+fetch("../get_data_provinsi.php?provinsi=" + prov)
+.then(res => res.json())
+.then(data => {
+    const supply = data.map(d => parseFloat(d.supply_kg));
+    const demand = data.map(d => parseFloat(d.demand_kg));
+    const avg = arr => Math.round(arr.reduce((a,b)=>a+b)/arr.length).toLocaleString('id-ID');
+
+    document.getElementById("avgSupply").innerText = avg(supply) + " kg";
+    document.getElementById("avgDemand").innerText = avg(demand) + " kg";
+    document.getElementById("fulfillmentNow").innerText = data[data.length-1].fulfillment;
+    document.getElementById("popNow").innerText = parseInt(data[data.length-1].jumlah_penduduk).toLocaleString("id-ID");
+
+    // Chart Supply vs Demand
+    chartSD = new Chart(document.getElementById("chartSupplyDemand"), {
+        type: "line",
+        data: {
+            labels: data.map(d => d.tahun),
+            datasets: [
+                { label:"Supply", data: supply, borderColor:"blue", fill:false, tension:0.3 },
+                { label:"Demand", data: demand, borderColor:"red", fill:false, tension:0.3 }
+            ]
+        },
+        options:{ responsive:true, plugins:{ legend:{ position:'top' } } }
+    });
+
+    // Chart Produksi vs Konsumsi
+    mainPCLabels = data.map(d => d.tahun);
+    mainPCData = data; // simpan semua data
+    chartPC = new Chart(document.getElementById("chartProdCons"), {
+        type: "bar",
+        data: {
+            labels: mainPCLabels,
+            datasets: [
+                { label:"Produksi (kg)", data: data.map(d => d.produksi_kg), backgroundColor:"orange" },
+                { label:"Konsumsi Kapita", data: data.map(d => d.konsumsi_kapita), backgroundColor:"green" }
+            ]
+        },
+        options:{
+            responsive:true,
+            plugins:{ legend:{ position:'top' } },
+            onClick: (evt, items) => {
+                if(items.length>0){
+                    const idx = items[0].index;
+                    showDetailChart(mainPCData[idx]);
+                }
+            }
+        }
+    });
+
+    // Tabel
+    const tbody = document.getElementById("tabelData");
+    tbody.innerHTML = data.map(row => `
+        <tr>
+            <td>${row.tahun}</td>
+            <td>${parseInt(row.jumlah_penduduk).toLocaleString("id-ID")}</td>
+            <td>${row.produksi_kg}</td>
+            <td>${row.konsumsi_kapita}</td>
+            <td>${parseInt(row.supply_kg).toLocaleString("id-ID")}</td>
+            <td>${parseInt(row.demand_kg).toLocaleString("id-ID")}</td>
+            <td>${row.fulfillment}</td>
+        </tr>
+    `).join("");
+
+    // Narasi utama
+    updateNarasi(data[data.length-1], supply[supply.length-1], demand[demand.length-1]);
+});
+
+function updateNarasi(d, lastSup, lastDem){
+    let narasi = "";
+    const lastFul = parseFloat(d.fulfillment);
+    if(lastFul>=1) narasi+="Provinsi ini berada dalam kondisi aman karena supply melebihi demand. ";
+    else narasi+="Provinsi ini berpotensi mengalami risiko kekurangan pangan karena supply lebih rendah dari demand. ";
+    narasi += `Pada tahun terakhir, supply sebesar ${lastSup.toLocaleString("id-ID")} kg, sedangkan demand sebesar ${lastDem.toLocaleString("id-ID")} kg. `;
+    narasi += `Tingkat fulfillment berada pada angka ${lastFul}.`;
+    document.getElementById("analisisText").innerText = narasi;
+}
+
+// Drill-down Produksi vs Konsumsi
+function showDetailChart(row){
+    chartPC.destroy();
+    const ctx = document.getElementById("chartProdCons").getContext("2d");
+    chartPC = new Chart(ctx, {
+        type:"bar",
+        data:{
+            labels:["Produksi","Konsumsi Kapita"],
+            datasets:[{
+                label:"Tahun "+row.tahun,
+                data:[row.produksi_kg,row.konsumsi_kapita],
+                backgroundColor:["orange","green"]
+            }]
+        },
+        options:{ responsive:true, plugins:{ legend:{ display:true } } }
+    });
+    document.getElementById("returnBtn").style.display="block";
+
+    // Update narasi & tabel
+    updateNarasi(row, row.produksi_kg, row.konsumsi_kapita);
+    const tbody = document.getElementById("tabelData");
+    tbody.innerHTML = `
+        <tr>
+            <td>${row.tahun}</td>
+            <td>${parseInt(row.jumlah_penduduk).toLocaleString("id-ID")}</td>
+            <td>${row.produksi_kg}</td>
+            <td>${row.konsumsi_kapita}</td>
+            <td>${parseInt(row.supply_kg).toLocaleString("id-ID")}</td>
+            <td>${parseInt(row.demand_kg).toLocaleString("id-ID")}</td>
+            <td>${row.fulfillment}</td>
+        </tr>
+    `;
+}
+
+function returnMainChart(){
+    chartPC.destroy();
+    const ctx = document.getElementById("chartProdCons").getContext("2d");
+    chartPC = new Chart(ctx, {
+        type:"bar",
+        data: {
+            labels: mainPCLabels,
+            datasets: [
+                { label:"Produksi (kg)", data: mainPCData.map(d=>d.produksi_kg), backgroundColor:"orange" },
+                { label:"Konsumsi Kapita", data: mainPCData.map(d=>d.konsumsi_kapita), backgroundColor:"green" }
+            ]
+        },
+        options:{
+            responsive:true,
+            plugins:{ legend:{ position:'top' } },
+            onClick:(evt,items)=>{
+                if(items.length>0) showDetailChart(mainPCData[items[0].index]);
+            }
+        }
+    });
+    document.getElementById("returnBtn").style.display="none";
+
+    // Update narasi & tabel terakhir
+    const last = mainPCData[mainPCData.length-1];
+    updateNarasi(last, last.produksi_kg, last.konsumsi_kapita);
+    const tbody = document.getElementById("tabelData");
+    tbody.innerHTML = mainPCData.map(row => `
+        <tr>
+            <td>${row.tahun}</td>
+            <td>${parseInt(row.jumlah_penduduk).toLocaleString("id-ID")}</td>
+            <td>${row.produksi_kg}</td>
+            <td>${row.konsumsi_kapita}</td>
+            <td>${parseInt(row.supply_kg).toLocaleString("id-ID")}</td>
+            <td>${parseInt(row.demand_kg).toLocaleString("id-ID")}</td>
+            <td>${row.fulfillment}</td>
+        </tr>
+    `).join("");
+}
+</script>
+</body>
+</html>

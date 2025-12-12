@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Dashboard Provinsi - SIE</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #f2f4f7;
+    margin: 0;
+    padding: 0;
+}
+
+.header {
+    background: #1b3c73;
+    color: white;
+    padding: 20px;
+    text-align: center;
+}
+
+.container {
+    padding: 20px;
+    max-width: 1200px;
+    margin: auto;
+}
+
+/* info section */
+.info-box {
+    background: white;
+    padding: 15px;
+    border-left: 5px solid #1b3c73;
+    border-radius: 8px;
+    margin-bottom: 25px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+/* KPI Cards */
+.cards {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 25px;
+}
+
+.card {
+    flex: 1;
+    background: white;
+    padding: 20px;
+    border-radius: 10px;
+    text-align: center;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.1);
+}
+
+.card h2 {
+    margin: 0;
+    font-size: 32px;
+    color: #007bff;
+}
+
+.card p {
+    font-size: 14px;
+    margin-top: 6px;
+    color: #333;
+}
+
+/* Chart Box */
+.chart-box {
+    background: white;
+    padding: 20px;
+    margin-top: 25px;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+/* Table */
+table {
+    width: 100%;
+    margin-top: 25px;
+    background: white;
+    border-collapse: collapse;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+table th, table td {
+    padding: 10px;
+    border: 1px solid #ddd;
+}
+
+table th {
+    background: #eef3fa;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+    <h1 id="provinsiTitle">Dashboard Provinsi</h1>
+</div>
+
+<div class="container">
+
+    <!-- PENJELASAN UMUM -->
+    <div class="info-box">
+        <h3>📘 Informasi Dasar</h3>
+        <p>Dashboard ini menampilkan kondisi ketahanan pangan per provinsi berdasarkan data produksi, jumlah penduduk, konsumsi, serta tingkat pemenuhan (fulfillment). Data diambil dari tabel <b>sie_supply_demand</b> pada database <b>db_sie2</b>.</p>
+    </div>
+
+    <!-- DEFINISI INDIKATOR -->
+    <div class="info-box">
+        <h3>📊 Definisi Indikator</h3>
+        <p><b>Produksi (kg)</b> — total produksi beras provinsi per tahun.</p>
+        <p><b>Jumlah Penduduk</b> — populasi provinsi pada tahun tersebut.</p>
+        <p><b>Konsumsi Kapita (kg)</b> — rata-rata konsumsi beras per orang per tahun.</p>
+        <p><b>Supply</b> = Produksi × 1000 (konversi ton ke kg).</p>
+        <p><b>Demand</b> = Jumlah Penduduk × Konsumsi Kapita.</p>
+        <p><b>Fulfillment</b> = Supply ÷ Demand.  
+            <i>Jika > 1 → Surplus ▪ Jika < 1 → Defisit</i>
+        </p>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="cards">
+        <div class="card">
+            <h2 id="kpiTerbaru">-</h2>
+            <p>Fulfillment Tahun Terbaru</p>
+        </div>
+        <div class="card">
+            <h2 id="kpiRata2">-</h2>
+            <p>Rata-rata Fulfillment</p>
+        </div>
+        <div class="card">
+            <h2 id="kpiTren">-</h2>
+            <p>Perubahan dari Tahun Lalu</p>
+        </div>
+    </div>
+
+    <!-- Grafik Fulfillment -->
+    <div class="chart-box">
+        <h3>Tren Fulfillment per Tahun</h3>
+        <p style="font-size:13px;color:#555;">
+            Grafik ini menunjukkan perkembangan tingkat pemenuhan kebutuhan beras dari tahun ke tahun.
+            Nilai di atas 1 berarti provinsi mampu memenuhi kebutuhan pangannya (surplus).
+        </p>
+        <canvas id="chartFulfillment"></canvas>
+    </div>
+
+    <!-- Grafik Supply vs Demand -->
+    <div class="chart-box">
+        <h3>Supply vs Demand per Tahun</h3>
+        <p style="font-size:13px;color:#555;">
+            Grafik membandingkan jumlah beras yang tersedia (supply) dengan kebutuhan masyarakat (demand).
+            Jika supply lebih tinggi dari demand → kondisi aman.
+        </p>
+        <canvas id="chartSupplyDemand"></canvas>
+    </div>
+
+    <!-- Table -->
+    <h3>Data Tahunan Lengkap</h3>
+    <p style="font-size:13px;color:#555;">Tabel ini berisi rincian lengkap data per tahun yang digunakan pada perhitungan grafik di atas.</p>
+
+    <table id="dataTable">
+        <thead>
+            <tr>
+                <th>Tahun</th>
+                <th>Produksi (kg)</th>
+                <th>Supply (kg)</th>
+                <th>Demand (kg)</th>
+                <th>Fulfillment</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+</div>
+
+<script>
+function getProvinsiFromFile() {
+    let file = location.pathname.split("/").pop();
+    return file.replace(".html","").replace("_"," ");
+}
+
+let provinsi = getProvinsiFromFile();
+document.getElementById("provinsiTitle").textContent = "Dashboard Provinsi " + provinsi.toUpperCase();
+
+fetch("../get_data_provinsi.php?provinsi=" + provinsi)
+    .then(res => res.json())
+    .then(data => {
+        if (!data.length) return;
+
+        let tahun = data.map(d => d.tahun);
+        let fulfill = data.map(d => parseFloat(d.fulfillment));
+        let supply = data.map(d => parseFloat(d.supply_kg));
+        let demand = data.map(d => parseFloat(d.demand_kg));
+
+        // KPI
+        document.getElementById("kpiTerbaru").textContent = fulfill[fulfill.length - 1].toFixed(3);
+        document.getElementById("kpiRata2").textContent = (fulfill.reduce((a,b)=>a+b)/fulfill.length).toFixed(3);
+
+        let trend = fulfill[fulfill.length - 1] - fulfill[fulfill.length - 2];
+        document.getElementById("kpiTren").textContent = trend.toFixed(3);
+
+        // Grafik Fulfillment
+        new Chart(document.getElementById("chartFulfillment"), {
+            type: 'line',
+            data: {
+                labels: tahun,
+                datasets: [{
+                    label: "Fulfillment",
+                    data: fulfill,
+                    borderColor: "#1b3c73",
+                    backgroundColor: "rgba(27, 60, 115, 0.3)",
+                    tension: 0.3
+                }]
+            }
+        });
+
+        // Grafik Supply vs Demand
+        new Chart(document.getElementById("chartSupplyDemand"), {
+            type: 'bar',
+            data: {
+                labels: tahun,
+                datasets: [
+                    {
+                        label: "Supply (kg)",
+                        data: supply,
+                        backgroundColor: "#4caf50"
+                    },
+                    {
+                        label: "Demand (kg)",
+                        data: demand,
+                        backgroundColor: "#e53935"
+                    }
+                ]
+            }
+        });
+
+        // Table
+        let tbody = document.querySelector("#dataTable tbody");
+        data.forEach(d => {
+            tbody.innerHTML += `
+                <tr>
+                    <td>${d.tahun}</td>
+                    <td>${d.produksi_kg}</td>
+                    <td>${d.supply_kg}</td>
+                    <td>${d.demand_kg}</td>
+                    <td>${d.fulfillment}</td>
+                </tr>
+            `;
+        });
+    });
+</script>
+
+</body>
+</html>

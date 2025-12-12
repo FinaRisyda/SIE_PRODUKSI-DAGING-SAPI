@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Informasi Eksekutif - Pemenuhan Daging</title>
+    <link rel="stylesheet" href="style/peta.css">
+    
+</head>
+
+<body>
+
+    <div class="container"> 
+        <header>
+            <h1>SISTEM INFORMASI EKSEKUTIF</h1>
+            <h2>PEMENUHAN DAGING</h2>
+        </header>
+        
+        <button class="what-if-button" onclick="window.location.href='what_if.html'">
+    Analisis What If
+</button>
+
+        
+        <div class="fulfillment-container">
+            <div class="fulfillment-box" id="box-terkecil">
+                <div class="fulfillment-title">Pemenuhan Terkecil</div>
+                <div class="chart-container" id="chart-terkecil"></div>
+            </div>
+
+            <div class="fulfillment-box" id="box-terbesar">
+                <div class="fulfillment-title">Pemenuhan Terbesar</div>
+                <div class="chart-container" id="chart-terbesar"></div>
+            </div>
+        </div>
+
+        <!-- PILIH TAHUN -->
+        <select id="tahunSelect">
+            <option value="2019">2019</option>
+            <option value="2020">2020</option>
+            <option value="2021">2021</option>
+            <option value="2022">2022</option>
+            <option value="2023">2023</option>
+            <option value="2024">2024</option>
+        </select>
+
+        <div class="map-controls">
+            <div class="map-title">Peta Indonesia - Pemenuhan Daging</div>
+            <div class="map-zoom-controls">
+                <button class="zoom-button" id="zoom-in">Perbesar Peta</button>
+                <button class="zoom-button" id="zoom-out">Perkecil Peta</button>
+                <button class="zoom-button" id="zoom-full">Peta Penuh</button>
+            </div>
+        </div>
+        
+        <!-- iframe peta -->
+        <div class="map-container">
+            <iframe src="peta_idn.html" class="map-frame" id="map-frame"></iframe>
+        </div>
+    </div>
+
+    <!-- MODAL -->
+    <div class="modal-backdrop" id="modalBackdrop">
+        <div class="modal">
+            <h3 id="modalTitle">Konfirmasi menuju daerah</h3>
+            <p id="modalMessage">Kamu akan menuju: [Nama Provinsi]</p>
+            <div class="btns">
+                <button class="btn ghost" id="cancelBtn">Batal</button>
+                <button class="btn primary" id="goBtn">Lanjut</button>
+            </div>
+        </div>
+    </div>
+
+
+
+<script>
+// ======================================================================
+// MODAL → dipanggil dari iframe (peta_idn.html)
+// ======================================================================
+const backdrop = document.getElementById('modalBackdrop');
+const modalMessage = document.getElementById('modalMessage');
+const cancelBtn = document.getElementById('cancelBtn');
+const goBtn = document.getElementById('goBtn');
+
+// GLOBAL supaya iframe bisa panggil
+window.openModal = function(name){
+    modalMessage.textContent = `Kamu akan menuju: ${name}. Klik "Lanjut" untuk membuka halaman.`;
+    backdrop.style.display = "flex";
+
+    // ubah nama → format file
+let filename = "page_provinsi/provinsi.html?nama=" + encodeURIComponent(name);
+
+    goBtn.onclick = function() {
+        window.location.href = filename;
+    };
+
+    cancelBtn.onclick = closeModal;
+
+    document.onkeydown = function(e){ 
+        if(e.key === 'Escape') closeModal();
+    };
+};
+
+function closeModal(){
+    backdrop.style.display = "none";
+    document.onkeydown = null;
+}
+
+// ======================================================================
+// LOAD DATA TOP 3
+// ======================================================================
+fetch("get_data.php")
+    .then(res => res.json())
+    .then(data => renderCharts(data));
+
+function renderCharts(dataProvinsi) {
+
+    let filtered = dataProvinsi.filter(item => item.fulfillment > 0);
+    let sorted = filtered.sort((a,b) => a.fulfillment - b.fulfillment);
+
+    let terkecil = sorted.slice(0,3);
+    let terbesar = sorted.slice(-3);
+
+    let kecilBox = document.getElementById("chart-terkecil");
+    let besarBox = document.getElementById("chart-terbesar");
+
+    kecilBox.innerHTML = "";
+    besarBox.innerHTML = "";
+
+    terkecil.forEach(item => {
+        kecilBox.innerHTML += `
+            <div class="chart-item">
+                <div class="chart-bar" style="height:${item.fulfillment * 40}px;"></div>
+                <div class="chart-label">${item.provinsi}<br>${item.fulfillment.toFixed(3)}</div>
+            </div>`;
+    });
+
+    terbesar.forEach(item => {
+        besarBox.innerHTML += `
+            <div class="chart-item">
+                <div class="chart-bar" style="height:${item.fulfillment * 40}px;"></div>
+                <div class="chart-label">${item.provinsi}<br>${item.fulfillment.toFixed(3)}</div>
+            </div>`;
+    });
+}
+
+// ======================================================================
+// UPDATE TAHUN
+// ======================================================================
+document.getElementById("tahunSelect").addEventListener("change", function(){
+    fetch("get_data.php?tahun=" + this.value)
+        .then(res => res.json())
+        .then(data => renderCharts(data));
+});
+
+// ======================================================================
+// ZOOM BUTTONS
+// ======================================================================
+document.getElementById('zoom-in').onclick = function(){
+    let map = document.querySelector('.map-container');
+    let h = parseInt(getComputedStyle(map).height);
+    map.style.height = (h + 100) + "px";
+};
+
+document.getElementById('zoom-out').onclick = function(){
+    let map = document.querySelector('.map-container');
+    let h = parseInt(getComputedStyle(map).height);
+    if (h > 300) map.style.height = (h - 100) + "px";
+};
+
+document.getElementById('zoom-full').onclick = function(){
+    document.querySelector('.map-container').style.height = "80vh";
+};
+</script>
+
+</body>
+</html>
